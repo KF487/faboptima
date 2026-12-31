@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FabOptima 智慧製造痛點診斷與改善藍圖工作台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: "Microsoft JhengHei", system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #2563eb; color: #ffffff; }
+    @keyframes fadeInOut {
+      0% { opacity: 0; transform: translateY(10px); }
+      10% { opacity: 1; transform: translateY(0); }
+      90% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(10px); }
+    }
+    .toast-anim { animation: fadeInOut 3s ease forwards; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">F</div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight text-slate-900">FabOptima</h1>
+          <p class="text-xs text-slate-500">智慧製造痛點診斷與改善藍圖工作台</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <nav class="flex flex-wrap gap-1" id="navTabs">
+          <a href="#overview" data-tab="overview" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">總覽看板</a>
+          <a href="#explorer" data-tab="explorer" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">痛點診斷庫</a>
+          <a href="#blueprint" data-tab="blueprint" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">轉型改善藍圖</a>
+          <a href="#data" data-tab="data" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">資料與匯出</a>
+        </nav>
+        <button id="shareLinkBtn" title="複製當前頁面連結" class="px-3 py-1.5 rounded-lg text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-50">
+          🔗 分享連結
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
+
+    <!-- 1. Overview Tab -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="kpiCards"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <h2 class="font-semibold text-slate-800 mb-3">各階段痛點分佈</h2>
+          <div class="h-64"><canvas id="stageChart"></canvas></div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <h2 class="font-semibold text-slate-800 mb-3">嚴重度比例</h2>
+          <div class="h-64 flex items-center justify-center"><canvas id="severityChart"></canvas></div>
+        </div>
+      </div>
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-sm text-blue-900">
+          <strong>快速開始：</strong>前往「痛點診斷庫」篩選問題並開啟診斷視窗，勾選改善對策後即可自動彙整至「轉型改善藍圖」。
+        </div>
+        <a href="#explorer" class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700">前往診斷庫</a>
+      </div>
+    </section>
+
+    <!-- 2. Explorer Tab -->
+    <section id="tab-explorer" class="tab-panel hidden space-y-4">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-3 items-end">
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-xs font-medium text-slate-500 mb-1">關鍵字搜尋（標題 / 標籤 / 根因）</label>
+          <input id="searchInput" type="text" placeholder="例如：告警、良率、CoWoS、AMHS..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">製程/架構階段</label>
+          <select id="stageFilter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="ALL">全部階段</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">嚴重度</label>
+          <select id="severityFilter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="ALL">全部嚴重度</option>
+            <option value="HIGH">高 (HIGH)</option>
+            <option value="MEDIUM">中 (MEDIUM)</option>
+            <option value="LOW">低 (LOW)</option>
+          </select>
+        </div>
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700 pb-2 cursor-pointer">
+          <input id="blueprintOnlyFilter" type="checkbox" class="rounded border-slate-300 text-blue-600" />
+          只看已納入藍圖
+        </label>
+        <button id="openAddModalBtn" class="px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700">＋ 新增痛點</button>
+      </div>
+
+      <div class="flex items-center justify-between text-sm text-slate-600 px-1">
+        <span id="resultCount">共 0 筆</span>
+        <button id="clearFiltersBtn" class="text-blue-600 hover:underline">清除篩選條件</button>
+      </div>
+
+      <div id="painPointList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- 3. Blueprint Tab -->
+    <section id="tab-blueprint" class="tab-panel hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-bold text-slate-900 text-lg">專屬智慧製造轉型與痛點改善藍圖</h2>
+          <p class="text-sm text-slate-500">自動彙整已納入藍圖的痛點與勾選之短/中/長期對策</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="previewReportBtn" class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium hover:bg-slate-50">預覽報告</button>
+          <button id="copySummaryBtn" class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm hover:bg-slate-50">複製摘要</button>
+          <button id="exportMdBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">匯出 Markdown 報告</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" id="blueprintBoard"></div>
+    </section>
+
+    <!-- 4. Data & Export Tab -->
+    <section id="tab-data" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-semibold text-slate-800">報告與資料匯出</h3>
+          <p class="text-sm text-slate-600">所有變更皆自動儲存於瀏覽器 <code class="bg-slate-100 px-1 rounded">localStorage</code>。您也可以手動備份為 JSON 或預覽/匯出報告。</p>
+          <div class="flex flex-wrap gap-2">
+            <button id="previewReportBtn2" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm hover:bg-slate-50">預覽 Markdown</button>
+            <button id="exportMdBtn2" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">下載 Markdown (.md)</button>
+            <button id="exportJsonBtn" class="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm hover:bg-slate-900">下載 JSON 備份</button>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-semibold text-slate-800">匯入 JSON 或重置範例</h3>
+          <input id="importJsonInput" type="file" accept=".json" class="block w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
+          <p id="importStatus" class="text-xs text-slate-500"></p>
+          <div class="pt-2 border-t border-slate-100">
+            <button id="resetDataBtn" class="px-4 py-2 bg-rose-600 text-white rounded-lg text-sm hover:bg-rose-700">重置為原廠範例資料</button>
+          </div>
+        </div>
+      </div>
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900 space-y-1">
+        <div class="font-semibold">公開分享提醒</div>
+        <p>本系統為純前端靜態架構，若透過「複製分享連結」傳給他人，僅會分享頁面網址與分頁位置，<strong>不會自動同步您瀏覽器中的 localStorage 修改紀錄</strong>；如需將客製化內容交給評分老師，建議同時附上匯出的 <code class="bg-amber-100 px-1 rounded">.md</code> 報告或 <code class="bg-amber-100 px-1 rounded">.json</code> 備份檔。</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Report Preview Modal -->
+  <div id="previewModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 modal-backdrop">
+    <div class="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Markdown 報告預覽</h3>
+          <p class="text-xs text-slate-500">確認內容無誤後可直接複製或下載 .md 檔案</p>
+        </div>
+        <button id="closePreviewModal" class="text-slate-400 hover:text-slate-700 text-2xl leading-none font-bold">&times;</button>
+      </div>
+      <div class="p-4 flex-1 overflow-y-auto bg-slate-50">
+        <pre id="previewContent" class="whitespace-pre-wrap break-words text-sm font-mono text-slate-800 bg-white border border-slate-200 rounded-lg p-4"></pre>
+      </div>
+      <div class="px-6 py-3 border-t border-slate-200 flex flex-wrap justify-end gap-2 bg-white">
+        <button id="copyPreviewBtn" class="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50">複製全文</button>
+        <button id="downloadPreviewBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">下載 .md</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diagnosis Modal -->
+  <div id="diagModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 modal-backdrop">
+    <div class="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <span id="modalIdBadge" class="text-xs font-mono text-slate-500"></span>
+          <h3 id="modalTitle" class="text-lg font-bold text-slate-900"></h3>
+        </div>
+        <button id="closeDiagModal" class="text-slate-400 hover:text-slate-700 text-2xl leading-none font-bold">&times;</button>
+      </div>
+      <div id="modalTags" class="flex flex-wrap gap-1.5"></div>
+      <div>
+        <h4 class="text-sm font-semibold text-slate-700 mb-1">主要根因</h4>
+        <ul id="modalRootCauses" class="list-disc list-inside text-sm text-slate-600 space-y-0.5"></ul>
+      </div>
+      <div>
+        <h4 class="text-sm font-semibold text-slate-700 mb-2">改善對策（勾選後自動同步至藍圖）</h4>
+        <div id="modalRecs" class="space-y-2"></div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">處理狀態</label>
+          <select id="modalStatus" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            <option value="OPEN">待評估 (OPEN)</option>
+            <option value="IN_PROGRESS">驗證中 (IN_PROGRESS)</option>
+            <option value="DONE">已導入 (DONE)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">預估效益</label>
+          <input id="modalImpact" type="text" maxlength="80" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="例如：降低無效告警 35%" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-500 mb-1">診斷備註（最多 300 字）</label>
+        <textarea id="modalNote" rows="2" maxlength="300" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="輸入負責人、驗證期程或補充說明..."></textarea>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+        <div class="flex items-center gap-3">
+          <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+            <input id="modalInBlueprint" type="checkbox" class="rounded border-slate-300 text-blue-600" />
+            納入改善藍圖
+          </label>
+          <button id="deleteItemBtn" class="text-xs text-rose-600 hover:underline">刪除此筆</button>
+        </div>
+        <div class="flex gap-2">
+          <button id="cancelDiagBtn" class="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50">取消</button>
+          <button id="saveDiagBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">儲存變更</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Pain Point Modal -->
+  <div id="addModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-50 modal-backdrop">
+    <div class="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <h3 class="text-lg font-bold text-slate-900">新增自訂痛點</h3>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">痛點標題 *（必填，3–80 字）</label>
+          <input id="addTitle" type="text" maxlength="80" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="例如：檢測機台換線時間過長" />
+          <p id="addTitleErr" class="text-xs text-rose-600 mt-1 hidden"></p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">製程/架構階段</label>
+            <input id="addStage" type="text" maxlength="40" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" value="FDC / 設備監控" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">嚴重度</label>
+            <select id="addSeverity" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <option value="HIGH">高 (HIGH)</option>
+              <option value="MEDIUM" selected>中 (MEDIUM)</option>
+              <option value="LOW">低 (LOW)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">標籤（以逗號分隔）</label>
+          <input id="addTags" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="換線, OEE, 排程" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">初步對策（選填）</label>
+          <input id="addRec" type="text" maxlength="100" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="建立標準化換線檢核表" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="cancelAddBtn" class="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50">取消</button>
+        <button id="confirmAddBtn" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700">確認新增</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <footer class="text-center text-xs text-slate-400 py-4 border-t border-slate-200 bg-white">
+    FabOptima Prototype • 純前端靜態架構，資料儲存於瀏覽器 localStorage
+  </footer>
+
+  <script>
+    const STORAGE_KEY = "faboptima_state_v1";
+
+    const SEED_DATA = [
+      {
+        id: "PP-001",
+        title: "機台異常告警過多導致派工延遲",
+        stage: "FDC / 設備監控",
+        severity: "HIGH",
+        tags: ["告警收斂", "良率", "MTTR"],
+        rootCauses: ["門檻設定靜態化", "缺乏跨機台關聯分析"],
+        recommendations: [
+          { id: "R1", text: "導入動態基線與群組抑制規則", horizon: "SHORT", selected: true },
+          { id: "R2", text: "建立自動分級派工與 SOP 連結", horizon: "MID", selected: false }
+        ],
+        diagnosis: { status: "IN_PROGRESS", ownerNote: "先從瓶頸站點驗證 2 週", estimatedImpact: "降低無效告警 35%" },
+        inBlueprint: true
+      },
+      {
+        id: "PP-002",
+        title: "先進封裝 CoWoS 翹曲與對位誤差難即時攔截",
+        stage: "CoWoS / 先進封裝",
+        severity: "HIGH",
+        tags: ["CoWoS", "量測", "良率"],
+        rootCauses: ["抽檢頻率不足", "熱應力參數未即時回饋"],
+        recommendations: [
+          { id: "R1", text: "導入光學線上量測關鍵站點監控", horizon: "MID", selected: true },
+          { id: "R2", text: "建立前饋補償模型串接 APC", horizon: "LONG", selected: false }
+        ],
+        diagnosis: { status: "OPEN", ownerNote: "需與製程整合團隊對齊規格", estimatedImpact: "封裝良率提升 1.2%" },
+        inBlueprint: true
+      },
+      {
+        id: "PP-003",
+        title: "AMHS 天車派送尖峰時段阻塞",
+        stage: "AMHS / 自動搬運",
+        severity: "MEDIUM",
+        tags: ["AMHS", "OHT", "派工"],
+        rootCauses: ["缺乏動態避塞演算法", "儲位分配不均"],
+        recommendations: [
+          { id: "R1", text: "重設高頻路線熱點分流規則", horizon: "SHORT", selected: true },
+          { id: "R2", text: "導入即時車流模擬與預測派送", horizon: "LONG", selected: false }
+        ],
+        diagnosis: { status: "OPEN", ownerNote: "", estimatedImpact: "縮短搬運等待時間 18%" },
+        inBlueprint: true
+      },
+      {
+        id: "PP-004",
+        title: "設計與製程資訊脫節造成改版成本高",
+        stage: "DTCO / 設計協同",
+        severity: "MEDIUM",
+        tags: ["DTCO", "跨部門", "成本"],
+        rootCauses: ["規則檢核表更新延遲", "缺乏統一資料平台"],
+        recommendations: [
+          { id: "R1", text: "建立設計規則自動檢核腳本", horizon: "MID", selected: false },
+          { id: "R2", text: "整合跨廠區 DTCO 知識庫", horizon: "LONG", selected: false }
+        ],
+        diagnosis: { status: "OPEN", ownerNote: "", estimatedImpact: "減少光罩重開次數" },
+        inBlueprint: false
+      },
+      {
+        id: "PP-005",
+        title: "APC 參數漂移缺乏自動化重訓機制",
+        stage: "APC / 製程控制",
+        severity: "HIGH",
+        tags: ["APC", "自動化", "良率"],
+        rootCauses: ["耗材老化未納入模型", "工程師手動調參"],
+        recommendations: [
+          { id: "R1", text: "建立漂移指標監控看板", horizon: "SHORT", selected: true },
+          { id: "R2", text: "串接自動重訓與灰度上線流程", horizon: "MID", selected: false }
+        ],
+        diagnosis: { status: "DONE", ownerNote: "已完成試點機台驗證", estimatedImpact: "降低製程變異 22%" },
+        inBlueprint: true
+      },
+      {
+        id: "PP-006",
+        title: "ATE 測試程式版本混亂導致誤測",
+        stage: "ATE / 測試",
+        severity: "MEDIUM",
+        tags: ["ATE", "版控", "品質"],
+        rootCauses: ["手動拷貝檔案", "缺乏上線前自動簽核"],
+        recommendations: [
+          { id: "R1", text: "導入 Git 版控與發佈清單檢查", horizon: "SHORT", selected: true }
+        ],
+        diagnosis: { status: "IN_PROGRESS", ownerNote: "已建立測試程式庫", estimatedImpact: "零版本誤用事件" },
+        inBlueprint: false
+      },
+      {
+        id: "PP-007",
+        title: "老舊機台聯網資安未符合 SEMI E187 基準",
+        stage: "SEMI E187 / 資安",
+        severity: "HIGH",
+        tags: ["SEMI E187", "OT資安", "合規"],
+        rootCauses: ["作業系統停止更新", "缺乏網段隔離"],
+        recommendations: [
+          { id: "R1", text: "盤點資產並導入防火牆白名單", horizon: "SHORT", selected: true },
+          { id: "R2", text: "分區部署端點防護與日誌集中監控", horizon: "MID", selected: true }
+        ],
+        diagnosis: { status: "OPEN", ownerNote: "優先針對核心機台群組", estimatedImpact: "降低勒索風險與符合客戶稽核" },
+        inBlueprint: true
+      },
+      {
+        id: "PP-008",
+        title: "跨班別交接紀錄分散難以追蹤",
+        stage: "FDC / 設備監控",
+        severity: "LOW",
+        tags: ["交接", "知識管理", "效率"],
+        rootCauses: ["使用多個通訊軟體", "沒有統一欄位格式"],
+        recommendations: [
+          { id: "R1", text: "建立標準化電子交接表單", horizon: "SHORT", selected: false }
+        ],
+        diagnosis: { status: "OPEN", ownerNote: "", estimatedImpact: "交接時間縮短 15 分鐘/班" },
+        inBlueprint: false
+      }
+    ];
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function cloneData(data) {
+      if (typeof structuredClone === "function") return structuredClone(data);
+      return JSON.parse(JSON.stringify(data));
+    }
+
+    let state = loadState();
+    let activeEditId = null;
+    let stageChartInstance = null;
+    let severityChartInstance = null;
+
+    function showToast(msg, type = "info") {
+      const colors = {
+        info: "bg-slate-800 text-white",
+        success: "bg-emerald-600 text-white",
+        warning: "bg-amber-600 text-white",
+        error: "bg-rose-600 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `toast-anim px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      const box = document.getElementById("toastContainer");
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3100);
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (validateImportedData(parsed).valid) return parsed;
+        }
+      } catch (e) {}
+      return {
+        meta: { version: "1.2.0", updatedAt: new Date().toISOString() },
+        painPoints: cloneData(SEED_DATA)
+      };
+    }
+
+    function validateImportedData(data) {
+      if (!data || typeof data !== "object") return { valid: false, reason: "根物件不是有效的 JSON 物件" };
+      if (!Array.isArray(data.painPoints)) return { valid: false, reason: "缺少 painPoints 陣列" };
+      const validSev = ["HIGH", "MEDIUM", "LOW"];
+      const validHorizon = ["SHORT", "MID", "LONG"];
+      const validStatus = ["OPEN", "IN_PROGRESS", "DONE"];
+
+      for (let i = 0; i < data.painPoints.length; i++) {
+        const p = data.painPoints[i];
+        if (!p || typeof p !== "object" || !p.id || !p.title || !p.stage) {
+          return { valid: false, reason: `第 ${i + 1} 筆資料缺少必填欄位 (id / title / stage)` };
+        }
+        if (!validSev.includes(p.severity)) {
+          return { valid: false, reason: `第 ${i + 1} 筆資料的 severity 必須為 HIGH / MEDIUM / LOW` };
+        }
+        p.id = String(p.id);
+        p.title = String(p.title);
+        p.stage = String(p.stage);
+        p.tags = Array.isArray(p.tags) ? p.tags.map(String) : [];
+        p.rootCauses = Array.isArray(p.rootCauses) ? p.rootCauses.map(String) : [];
+        p.recommendations = Array.isArray(p.recommendations)
+          ? p.recommendations.map((r, idx) => ({
+              id: r && r.id ? String(r.id) : `R${idx + 1}`,
+              text: r && r.text ? String(r.text) : "未命名對策",
+              horizon: r && validHorizon.includes(r.horizon) ? r.horizon : "SHORT",
+              selected: Boolean(r && r.selected)
+            }))
+          : [];
+        if (!p.diagnosis || typeof p.diagnosis !== "object") {
+          p.diagnosis = { status: "OPEN", ownerNote: "", estimatedImpact: "" };
+        } else {
+          p.diagnosis.status = validStatus.includes(p.diagnosis.status) ? p.diagnosis.status : "OPEN";
+          p.diagnosis.ownerNote = String(p.diagnosis.ownerNote || "");
+          p.diagnosis.estimatedImpact = String(p.diagnosis.estimatedImpact || "");
+        }
+        p.inBlueprint = Boolean(p.inBlueprint);
+      }
+      return { valid: true };
+    }
+
+    function saveState() {
+      try {
+        state.meta.updatedAt = new Date().toISOString();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast("儲存空間不足或瀏覽器封鎖 localStorage", "error");
+      }
+      renderAll();
+    }
+
+    function severityBadge(sev) {
+      const map = {
+        HIGH: "bg-rose-100 text-rose-700",
+        MEDIUM: "bg-amber-100 text-amber-700",
+        LOW: "bg-emerald-100 text-emerald-700"
+      };
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-semibold ${map[sev] || "bg-slate-100"}">${escapeHtml(sev)}</span>`;
+    }
+
+    function switchTab(tabName) {
+      const valid = ["overview", "explorer", "blueprint", "data"];
+      const target = valid.includes(tabName) ? tabName : "overview";
+      document.querySelectorAll(".tab-panel").forEach(el => el.classList.add("hidden"));
+      document.getElementById(`tab-${target}`).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.toggle("tab-active", btn.dataset.tab === target);
+      });
+      if (target === "overview") renderCharts();
+    }
+
+    function renderOverview() {
+      const total = state.painPoints.length;
+      const high = state.painPoints.filter(p => p.severity === "HIGH").length;
+      const inBp = state.painPoints.filter(p => p.inBlueprint).length;
+      const done = state.painPoints.filter(p => p.diagnosis.status === "DONE").length;
+
+      document.getElementById("kpiCards").innerHTML = [
+        { label: "痛點總數", value: total, color: "text-slate-900" },
+        { label: "高嚴重度 (HIGH)", value: high, color: "text-rose-600" },
+        { label: "已納入改善藍圖", value: inBp, color: "text-blue-600" },
+        { label: "已完成導入", value: done, color: "text-emerald-600" }
+      ].map(c => `
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">${c.label}</div>
+          <div class="text-3xl font-bold mt-1 ${c.color}">${c.value}</div>
+        </div>
+      `).join("");
+      renderCharts();
+    }
+
+    function renderCharts() {
+      if (typeof Chart === "undefined") return;
+      const stageCounts = {};
+      const sevCounts = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+      state.painPoints.forEach(p => {
+        stageCounts[p.stage] = (stageCounts[p.stage] || 0) + 1;
+        if (sevCounts[p.severity] !== undefined) sevCounts[p.severity]++;
+      });
+
+      const sCtx = document.getElementById("stageChart");
+      if (stageChartInstance) stageChartInstance.destroy();
+      stageChartInstance = new Chart(sCtx, {
+        type: "bar",
+        data: {
+          labels: Object.keys(stageCounts),
+          datasets: [{ label: "痛點數", data: Object.values(stageCounts), backgroundColor: "#3b82f6", borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      const vCtx = document.getElementById("severityChart");
+      if (severityChartInstance) severityChartInstance.destroy();
+      severityChartInstance = new Chart(vCtx, {
+        type: "doughnut",
+        data: {
+          labels: ["HIGH", "MEDIUM", "LOW"],
+          datasets: [{ data: [sevCounts.HIGH, sevCounts.MEDIUM, sevCounts.LOW], backgroundColor: ["#f43f5e", "#f59e0b", "#10b981"] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function populateStageFilter() {
+      const sel = document.getElementById("stageFilter");
+      const current = sel.value || "ALL";
+      const stages = [...new Set(state.painPoints.map(p => p.stage))];
+      sel.innerHTML = `<option value="ALL">全部階段</option>` + stages.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      sel.value = stages.includes(current) ? current : "ALL";
+    }
+
+    function renderExplorer() {
+      populateStageFilter();
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const st = document.getElementById("stageFilter").value;
+      const sv = document.getElementById("severityFilter").value;
+      const bpOnly = document.getElementById("blueprintOnlyFilter").checked;
+
+      const filtered = state.painPoints.filter(p => {
+        if (st !== "ALL" && p.stage !== st) return false;
+        if (sv !== "ALL" && p.severity !== sv) return false;
+        if (bpOnly && !p.inBlueprint) return false;
+        if (q) {
+          const hay = [p.id, p.title, p.stage, ...p.tags, ...p.rootCauses].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("resultCount").textContent = `共 ${filtered.length} 筆（總計 ${state.painPoints.length} 筆）`;
+
+      const list = document.getElementById("painPointList");
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="col-span-full bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center text-slate-500">找不到符合條件的痛點，請調整篩選或新增痛點。</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(p => `
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-blue-400 transition flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs font-mono text-slate-400">${escapeHtml(p.id)} • ${escapeHtml(p.stage)}</span>
+              <div class="flex items-center gap-1.5">
+                ${p.inBlueprint ? `<span class="px-2 py-0.5 rounded-full text-xs bg-blue-50 text-blue-700 font-medium">藍圖中</span>` : ""}
+                ${severityBadge(p.severity)}
+              </div>
+            </div>
+            <h3 class="font-semibold text-slate-900">${escapeHtml(p.title)}</h3>
+            <div class="flex flex-wrap gap-1 mt-2">
+              ${p.tags.map(t => `<span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">${escapeHtml(t)}</span>`).join("")}
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+            <span class="text-slate-500">狀態：<strong>${escapeHtml(p.diagnosis.status)}</strong></span>
+            <button data-edit-id="${escapeHtml(p.id)}" class="open-diag-btn px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium">診斷與編輯</button>
+          </div>
+        </div>
+      `).join("");
+
+      list.querySelectorAll(".open-diag-btn").forEach(btn => {
+        btn.addEventListener("click", () => openDiagModal(btn.dataset.editId));
+      });
+    }
+
+    function renderBlueprint() {
+      const horizons = [
+        { key: "SHORT", label: "短期 (0–3 個月)", cls: "border-emerald-200 bg-emerald-50/40" },
+        { key: "MID", label: "中期 (3–9 個月)", cls: "border-blue-200 bg-blue-50/40" },
+        { key: "LONG", label: "長期 (9–18 個月)", cls: "border-indigo-200 bg-indigo-50/40" }
+      ];
+      const board = document.getElementById("blueprintBoard");
+      board.innerHTML = horizons.map(h => {
+        const items = [];
+        state.painPoints.filter(p => p.inBlueprint).forEach(p => {
+          p.recommendations.filter(r => r.selected && r.horizon === h.key).forEach(r => {
+            items.push({ id: p.id, title: p.title, rec: r.text, impact: p.diagnosis.estimatedImpact });
+          });
+        });
+        return `
+          <div class="rounded-xl border ${h.cls} p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-slate-800">${h.label}</h3>
+              <span class="text-xs bg-white px-2 py-0.5 rounded-full border border-slate-200">${items.length} 項</span>
+            </div>
+            ${items.length === 0 ? `<div class="text-sm text-slate-400 py-4 text-center">尚無已勾選之對策</div>` : items.map(it => `
+              <div class="bg-white rounded-lg border border-slate-200 p-3 shadow-sm space-y-1">
+                <div class="text-xs font-mono text-slate-400">${escapeHtml(it.id)}</div>
+                <div class="text-sm font-semibold text-slate-800">${escapeHtml(it.rec)}</div>
+                <div class="text-xs text-slate-500">對應痛點：${escapeHtml(it.title)}</div>
+                ${it.impact ? `<div class="text-xs text-emerald-700">預期效益：${escapeHtml(it.impact)}</div>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+      if (id === "diagModal") activeEditId = null;
+    }
+
+    function openDiagModal(id) {
+      const p = state.painPoints.find(x => x.id === id);
+      if (!p) return;
+      activeEditId = id;
+      document.getElementById("modalIdBadge").textContent = `${p.id} • ${p.stage}`;
+      document.getElementById("modalTitle").textContent = p.title;
+      document.getElementById("modalTags").innerHTML = p.tags.map(t => `<span class="text-xs bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(t)}</span>`).join("");
+      document.getElementById("modalRootCauses").innerHTML = p.rootCauses.map(r => `<li>${escapeHtml(r)}</li>`).join("");
+      document.getElementById("modalRecs").innerHTML = p.recommendations.map((r, i) => `
+        <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
+          <input type="checkbox" class="mt-0.5 modal-rec-chk" data-idx="${i}" ${r.selected ? "checked" : ""} />
+          <div class="text-sm">
+            <div class="font-medium text-slate-800">${escapeHtml(r.text)}</div>
+            <div class="text-xs text-slate-400">時程：${escapeHtml(r.horizon)}</div>
+          </div>
+        </label>
+      `).join("");
+      document.getElementById("modalStatus").value = p.diagnosis.status;
+      document.getElementById("modalImpact").value = p.diagnosis.estimatedImpact || "";
+      document.getElementById("modalNote").value = p.diagnosis.ownerNote || "";
+      document.getElementById("modalInBlueprint").checked = !!p.inBlueprint;
+      openModal("diagModal");
+    }
+
+    function generateMarkdown() {
+      const bpItems = state.painPoints.filter(p => p.inBlueprint);
+      let md = `# FabOptima 智慧製造痛點診斷與改善藍圖報告\n\n`;
+      md += `- 產出時間：${new Date().toLocaleString("zh-TW")}\n`;
+      md += `- 痛點總數：${state.painPoints.length} 筆（納入藍圖：${bpItems.length} 筆）\n\n`;
+      md += `## 改善藍圖行動清單\n\n`;
+      if (bpItems.length === 0) {
+        md += `> 目前尚未將任何痛點納入改善藍圖。\n`;
+      } else {
+        bpItems.forEach(p => {
+          md += `### ${p.id}：${p.title}（${p.severity}）\n`;
+          md += `- 階段：${p.stage}｜狀態：${p.diagnosis.status}\n`;
+          if (p.diagnosis.estimatedImpact) md += `- 預估效益：${p.diagnosis.estimatedImpact}\n`;
+          if (p.diagnosis.ownerNote) md += `- 備註：${p.diagnosis.ownerNote}\n`;
+          const chosen = p.recommendations.filter(r => r.selected);
+          if (chosen.length) {
+            md += `- 已選對策：\n` + chosen.map(r => `  - [${r.horizon}] ${r.text}`).join("\n") + "\n";
+          }
+          md += `\n`;
+        });
+      }
+      return md;
+    }
+
+    function downloadFile(content, filename, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportMarkdownWithGuard() {
+      const bpCount = state.painPoints.filter(p => p.inBlueprint).length;
+      if (bpCount === 0 && !confirm("目前改善藍圖是空的，確定仍要下載空白報告嗎？")) return;
+      downloadFile(generateMarkdown(), "FabOptima_Report.md", "text/markdown;charset=utf-8");
+      showToast("已下載 FabOptima_Report.md", "success");
+    }
+
+    function openPreviewModal() {
+      document.getElementById("previewContent").textContent = generateMarkdown();
+      openModal("previewModal");
+    }
+
+    function renderAll() {
+      renderOverview();
+      renderExplorer();
+      renderBlueprint();
+    }
+
+    // Event Bindings
+    window.addEventListener("hashchange", () => switchTab(location.hash.replace("#", "")));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        ["diagModal", "addModal", "previewModal"].forEach(closeModal);
+      }
+    });
+    document.querySelectorAll(".modal-backdrop").forEach(el => {
+      el.addEventListener("click", (e) => {
+        if (e.target === el) closeModal(el.id);
+      });
+    });
+
+    // Share link
+    document.getElementById("shareLinkBtn").addEventListener("click", async () => {
+      const url = location.href;
+      if (location.protocol === "file:") {
+        showToast("目前是本機檔案 (file://)，部署到公開網址後才能分享給他人", "warning");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("已複製公開連結（提醒：不含本機 localStorage 修改）", "success");
+      } catch {
+        showToast("無法自動複製，請直接複製瀏覽器網址列", "warning");
+      }
+    });
+
+    // Filters
+    ["searchInput", "stageFilter", "severityFilter", "blueprintOnlyFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("input", renderExplorer);
+      document.getElementById(id).addEventListener("change", renderExplorer);
+    });
+    document.getElementById("clearFiltersBtn").addEventListener("click", () => {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("stageFilter").value = "ALL";
+      document.getElementById("severityFilter").value = "ALL";
+      document.getElementById("blueprintOnlyFilter").checked = false;
+      renderExplorer();
+    });
+
+    // Diagnosis modal
+    document.getElementById("closeDiagModal").addEventListener("click", () => closeModal("diagModal"));
+    document.getElementById("cancelDiagBtn").addEventListener("click", () => closeModal("diagModal"));
+    document.getElementById("saveDiagBtn").addEventListener("click", () => {
+      const p = state.painPoints.find(x => x.id === activeEditId);
+      if (!p) return;
+      document.querySelectorAll(".modal-rec-chk").forEach(chk => {
+        p.recommendations[Number(chk.dataset.idx)].selected = chk.checked;
+      });
+      p.diagnosis.status = document.getElementById("modalStatus").value;
+      p.diagnosis.estimatedImpact = document.getElementById("modalImpact").value.trim();
+      p.diagnosis.ownerNote = document.getElementById("modalNote").value.trim();
+      p.inBlueprint = document.getElementById("modalInBlueprint").checked;
+      closeModal("diagModal");
+      saveState();
+      showToast("診斷變更已儲存", "success");
+    });
+    document.getElementById("deleteItemBtn").addEventListener("click", () => {
+      if (!activeEditId || !confirm("確定要刪除此筆痛點嗎？")) return;
+      state.painPoints = state.painPoints.filter(x => x.id !== activeEditId);
+      closeModal("diagModal");
+      saveState();
+      showToast("已刪除該筆痛點", "info");
+    });
+
+    // Add modal with validation
+    document.getElementById("openAddModalBtn").addEventListener("click", () => {
+      document.getElementById("addTitleErr").classList.add("hidden");
+      openModal("addModal");
+    });
+    document.getElementById("cancelAddBtn").addEventListener("click", () => closeModal("addModal"));
+    document.getElementById("confirmAddBtn").addEventListener("click", () => {
+      const title = document.getElementById("addTitle").value.trim();
+      const errEl = document.getElementById("addTitleErr");
+      if (title.length < 3) {
+        errEl.textContent = "標題至少需輸入 3 個字元。";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (state.painPoints.some(p => p.title.toLowerCase() === title.toLowerCase())) {
+        if (!confirm("已有相同標題的痛點，確定仍要重複新增嗎？")) return;
+      }
+      errEl.classList.add("hidden");
+      const maxNum = state.painPoints.reduce((m, p) => {
+        const n = parseInt(String(p.id).replace(/\D/g, ""), 10);
+        return isNaN(n) ? m : Math.max(m, n);
+      }, 0);
+      state.painPoints.unshift({
+        id: `PP-${String(maxNum + 1).padStart(3, "0")}`,
+        title,
+        stage: document.getElementById("addStage").value.trim() || "其他",
+        severity: document.getElementById("addSeverity").value,
+        tags: document.getElementById("addTags").value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        rootCauses: ["待進一步訪談釐清"],
+        recommendations: [{ id: "R1", text: document.getElementById("addRec").value.trim() || "訂定改善行動計畫", horizon: "SHORT", selected: true }],
+        diagnosis: { status: "OPEN", ownerNote: "", estimatedImpact: "" },
+        inBlueprint: true
+      });
+      document.getElementById("addTitle").value = "";
+      document.getElementById("addTags").value = "";
+      document.getElementById("addRec").value = "";
+      closeModal("addModal");
+      saveState();
+      showToast("已新增自訂痛點並納入藍圖", "success");
+    });
+
+    // Preview & Exports & Reset
+    ["previewReportBtn", "previewReportBtn2"].forEach(id => {
+      document.getElementById(id).addEventListener("click", openPreviewModal);
+    });
+    document.getElementById("closePreviewModal").addEventListener("click", () => closeModal("previewModal"));
+    document.getElementById("copyPreviewBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById("previewContent").textContent);
+        showToast("已複製報告全文！", "success");
+      } catch {
+        showToast("複製失敗，請改用「下載 .md」按鈕", "error");
+      }
+    });
+    document.getElementById("downloadPreviewBtn").addEventListener("click", exportMarkdownWithGuard);
+    ["exportMdBtn", "exportMdBtn2"].forEach(id => {
+      document.getElementById(id).addEventListener("click", exportMarkdownWithGuard);
+    });
+    document.getElementById("copySummaryBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(generateMarkdown());
+        showToast("已複製 Markdown 摘要到剪貼簿！", "success");
+      } catch {
+        showToast("複製失敗，請改用「預覽報告」或「匯出 Markdown 報告」", "error");
+      }
+    });
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      downloadFile(JSON.stringify(state, null, 2), "faboptima_backup.json", "application/json");
+      showToast("已下載 JSON 備份檔", "success");
+    });
+    document.getElementById("importJsonInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const check = validateImportedData(parsed);
+          if (!check.valid) throw new Error(check.reason);
+          state = parsed;
+          saveState();
+          document.getElementById("importStatus").textContent = "匯入成功！已更新資料。";
+          showToast("JSON 備份匯入成功", "success");
+        } catch (err) {
+          document.getElementById("importStatus").textContent = `匯入失敗：${err.message}`;
+          showToast("匯入失敗，請檢查檔案格式", "error");
+        }
+      };
+      reader.readAsText(file);
+    });
+    document.getElementById("resetDataBtn").addEventListener("click", () => {
+      if (!confirm("確定重置回原廠範例資料嗎？目前的自訂修改將會遺失。")) return;
+      state = { meta: { version: "1.2.0", updatedAt: new Date().toISOString() }, painPoints: cloneData(SEED_DATA) };
+      saveState();
+      showToast("已重置為原廠範例資料", "info");
+    });
+
+    // Init
+    renderAll();
+    switchTab(location.hash.replace("#", "") || "overview");
+  </script>
+</body>
+</html>
